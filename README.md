@@ -145,7 +145,7 @@ In development, Vite forwards `/api` requests to the API. For a separate deploym
 cd server && npm test
 ```
 
-There are 27 tests. They run against an in-memory MongoDB, so no database setup is needed.
+There are 28 tests. They run against an in-memory MongoDB, so no database setup is needed.
 
 - **Unit tests** (`tests/balance.test.js`):
   - equal splits with leftover paise
@@ -160,6 +160,7 @@ There are 27 tests. They run against an in-memory MongoDB, so no database setup 
   - malformed ids and JSON
   - 404s
   - deleting a group also deletes its expenses and payments
+  - deleting an expense after a partial payment
   - overpayment and paying someone you don't owe
 
 I also tested the main flow by hand in the browser:
@@ -177,7 +178,16 @@ GitHub Actions runs the server tests and the client lint and build on every push
 
 ## AI development experience: Code0
 
-> _To be written by Rojan from `docs/code0-log.md`: 3–5 specific tasks where Code0 was used, how it helped, what was checked independently, and the outcome._
+I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) for four tasks, using Claude as its AI provider. I checked every answer against the code, the tests or the running app before keeping it. The full log, including where Code0 was wrong or incomplete, is in [`docs/code0-log.md`](docs/code0-log.md). I also used Claude Code while building the project, and the commits credit it.
+
+| # | Task | How Code0 helped | What I checked myself | Outcome |
+|---|---|---|---|---|
+| 1 | **Understanding the code:** trace `POST /api/groups/:groupId/expenses` | Walked through router → zod validation → handler → Mongoose model → error handler, with line numbers | Line numbers were right. It missed the 400 for a malformed id, duplicate-member checks, the `details` field on validation errors, and why Express 5 forwards async errors | A clear map of the request path; no code change |
+| 2 | **Debugging and refactoring:** the `react(set-state-in-effect)` lint warning in `GroupDetail.jsx` | Rewrote the effect with an `active` cleanup flag so a stale response can't overwrite a newer group, then pulled the duplicated API calls into a `fetchAll` helper | `npm run lint` (0 warnings), `npm run build`, and the group page in the browser. Its explanation only partly matched the rule | Clean lint, no stale updates, one place for loading |
+| 3 | **Reviewing the algorithm:** is the greedy settle-up optimal? | Explained why it ends in at most *n − 1* payments and why the true minimum is NP-hard, with a 5-person counterexample (greedy 4 payments, optimal 3) | Ran the counterexample through the real function: same 4 payments. Rejected its claim that the gap is "at most one or two" | No code change; a concrete example for the known limitation |
+| 4 | **Testing:** delete an expense after a partial payment | Worked out the expected paise before writing the test; fixed its own misplaced `describe` brackets | Recomputed the numbers by hand and ran the suite (28 pass) | A new regression test, and a documented behaviour |
+
+**What worked well:** Code0 read the relevant files before answering and gave specific line references, which made its claims quick to check. **What needed care:** two of its explanations were confident but incomplete or overstated. Running the code and the tests, not just reading the answer, caught both.
 
 ## Known limitations
 
@@ -187,4 +197,5 @@ GitHub Actions runs the server tests and the client lint and build on every push
 - **Greedy settle-up:** it can sometimes suggest one more payment than the theoretical minimum (see above).
 - **INR only,** with no currency conversion.
 - **Concurrent payments:** the over-payment check reads balances and then saves, so two "Mark paid" clicks at the same instant could both pass. A MongoDB transaction would close this gap.
+- **Deleting an expense keeps payments made against it.** Balances are always computed from the records, so after the delete the payer is shown as owed that money back. A future version could warn before deleting an expense that has payments after it.
 - **No real payments:** "Mark paid" only records that a payment happened outside the app.
