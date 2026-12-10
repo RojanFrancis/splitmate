@@ -1,5 +1,7 @@
 # SplitMate
 
+[![CI](https://github.com/RojanFrancis/splitmate/actions/workflows/ci.yml/badge.svg)](https://github.com/RojanFrancis/splitmate/actions/workflows/ci.yml)
+
 SplitMate helps flatmates, hostel roommates and travel groups track shared expenses and settle up with the fewest payments.
 
 Roommates take turns paying for groceries, Wi-Fi and trips, and quickly lose track of who owes whom. SplitMate records every expense, keeps a running balance for each person, and works out the smallest set of "A pays B" transfers that clears everything.
@@ -143,7 +145,7 @@ In development, Vite forwards `/api` requests to the API. For a separate deploym
 cd server && npm test
 ```
 
-There are 26 tests. They run against an in-memory MongoDB, so no database setup is needed.
+There are 27 tests. They run against an in-memory MongoDB, so no database setup is needed.
 
 - **Unit tests** (`tests/balance.test.js`):
   - equal splits with leftover paise
@@ -157,6 +159,7 @@ There are 26 tests. They run against an in-memory MongoDB, so no database setup 
   - a payer from another group
   - malformed ids and JSON
   - 404s
+  - deleting a group also deletes its expenses and payments
   - overpayment and paying someone you don't owe
 
 I also tested the main flow by hand in the browser:
@@ -167,6 +170,8 @@ I also tested the main flow by hand in the browser:
 - mark a payment as paid, until everyone is settled
 
 No console errors appeared.
+
+GitHub Actions runs the server tests and the client lint and build on every push.
 
 ![Groups page](docs/screenshots/home.png)
 
@@ -181,4 +186,5 @@ No console errors appeared.
 - **Members are fixed** once a group is created.
 - **Greedy settle-up:** it can sometimes suggest one more payment than the theoretical minimum (see above).
 - **INR only,** with no currency conversion.
+- **Concurrent payments:** the over-payment check reads balances and then saves, so two "Mark paid" clicks at the same instant could both pass. A MongoDB transaction would close this gap.
 - **No real payments:** "Mark paid" only records that a payment happened outside the app.

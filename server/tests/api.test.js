@@ -34,6 +34,21 @@ describe('groups', () => {
     expect(res.body.members).toHaveLength(3);
   });
 
+  test('deleting a group also deletes its expenses and settlements', async () => {
+    const { group, ids } = await createGroup(['Asha', 'Bilal']);
+    const base = `/api/groups/${group._id}`;
+    await request(app)
+      .post(`${base}/expenses`)
+      .send({ description: 'Rent', amount: 1000, paidBy: ids.Asha, splitAmong: [ids.Asha, ids.Bilal] })
+      .expect(201);
+    await request(app).post(`${base}/settlements`).send({ from: ids.Bilal, to: ids.Asha, amount: 200 }).expect(201);
+
+    await request(app).delete(base).expect(204);
+    await request(app).get(base).expect(404);
+    expect(await mongoose.connection.db.collection('expenses').countDocuments()).toBe(0);
+    expect(await mongoose.connection.db.collection('settlements').countDocuments()).toBe(0);
+  });
+
   test('rejects a group with one member or duplicate names', async () => {
     const one = await request(app).post('/api/groups').send({ name: 'Solo', members: ['Asha'] }).expect(400);
     expect(one.body.error.code).toBe('VALIDATION_ERROR');
