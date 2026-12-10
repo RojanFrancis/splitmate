@@ -6,6 +6,16 @@ import ExpenseList from '../components/ExpenseList.jsx';
 import BalanceTable from '../components/BalanceTable.jsx';
 import SettleUp from '../components/SettleUp.jsx';
 
+function fetchAll(groupId) {
+  return Promise.all([
+    api.getGroup(groupId),
+    api.listExpenses(groupId),
+    api.getBalances(groupId),
+    api.getSettleUp(groupId),
+    api.listSettlements(groupId),
+  ]);
+}
+
 export default function GroupDetail() {
   const { groupId } = useParams();
   const navigate = useNavigate();
@@ -20,13 +30,7 @@ export default function GroupDetail() {
   // so reload all of them after any change.
   const refresh = useCallback(async () => {
     try {
-      const [g, e, b, p, s] = await Promise.all([
-        api.getGroup(groupId),
-        api.listExpenses(groupId),
-        api.getBalances(groupId),
-        api.getSettleUp(groupId),
-        api.listSettlements(groupId),
-      ]);
+      const [g, e, b, p, s] = await fetchAll(groupId);
       setGroup(g);
       setExpenses(e);
       setBalances(b);
@@ -39,8 +43,22 @@ export default function GroupDetail() {
   }, [groupId]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    let active = true;
+    fetchAll(groupId)
+      .then(([g, e, b, p, s]) => {
+        if (!active) return;
+        setGroup(g);
+        setExpenses(e);
+        setBalances(b);
+        setPayments(p);
+        setSettlements(s);
+        setError('');
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => { active = false; };
+  }, [groupId]);
 
   async function handleDeleteGroup() {
     if (!window.confirm(`Delete "${group.name}" and all its expenses?`)) return;

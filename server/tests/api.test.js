@@ -141,6 +141,36 @@ describe('expenses and balances', () => {
     const balances = await request(app).get(`${base}/balances`).expect(200);
     expect(balances.body.every((b) => b.balancePaise === 0)).toBe(true);
   });
+
+  test('deleting an expense keeps the settlement and recalculates balances correctly', async () => {
+    const { group, ids } = await createGroup(['Asha', 'Bilal']);
+    const base = `/api/groups/${group._id}`;
+
+    // Asha pays ₹600 split equally: Asha +30000, Bilal -30000.
+    const exp = await request(app)
+      .post(`${base}/expenses`)
+      .send({ description: 'Groceries', amount: 600, paidBy: ids.Asha, splitAmong: [ids.Asha, ids.Bilal] })
+      .expect(201);
+
+    // Bilal partially settles ₹100 of his ₹300 debt.
+    await request(app)
+      .post(`${base}/settlements`)
+      .send({ from: ids.Bilal, to: ids.Asha, amount: 100 })
+      .expect(201);
+
+    // Confirm mid-state: Asha +20000, Bilal -20000.
+    const mid = await request(app).get(`${base}/balances`).expect(200);
+    const midByName = Object.fromEntries(mid.body.map((b) => [b.name, b.balancePaise]));
+    expect(midByName).toEqual({ Asha: 20000, Bilal: -20000 });
+
+    // Delete the expense. The ₹100 settlement is NOT rolled back.
+    await request(app).delete(`${base}/expenses/${exp.body._id}`).expect(204);
+
+    // Bilal paid ₹100 that is no longer owed, so he is now in credit.
+    const after = await request(app).get(`${base}/balances`).expect(200);
+    const afterByName = Object.fromEntries(after.body.map((b) => [b.name, b.balancePaise]));
+    expect(afterByName).toEqual({ Asha: -10000, Bilal: 10000 });
+  });
 });
 
 describe('settlements', () => {
